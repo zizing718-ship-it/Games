@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZBED GAMES</title>
+<style>
+:root { --bg:#1b2838; --card:#22344a; --line:#35506e; --text:#e8f1f8; --muted:#8fa7bd; --accent:#66c0f4; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:radial-gradient(ellipse at 50% 0, #2a5578 0, var(--bg) 600px) var(--bg); color:var(--text); font:16px/1.6 system-ui,"Noto Sans",sans-serif; }
+header { background:#171a21; display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:12px 20px; }
+header b { font-size:22px; letter-spacing:.06em; margin-right:auto; }
+header a { color:#b8c7d5; text-decoration:none; text-transform:uppercase; font-size:14px; font-weight:700; }
+header a:hover { color:var(--accent); }
+main { max-width:980px; margin:auto; padding:0 16px 60px; }
+section { padding-top:36px; }
+h1 { font-size:clamp(30px,6vw,52px); line-height:1.15; margin:20px 0 8px; }
+h2 { text-transform:uppercase; letter-spacing:.06em; font-size:17px; }
+.muted { color:var(--muted); }
+button,input,.button { font:inherit; color:inherit; border-radius:3px; border:1px solid var(--line); padding:10px 14px; background:#16202d; }
+button,.button { cursor:pointer; background:#2a475e; border-color:transparent; text-decoration:none; display:inline-block; }
+.primary { background:linear-gradient(90deg,#8ed629,#3f9b1f); color:#fff; font-weight:700; }
+.big { font-size:20px; padding:14px 34px; }
+.stats { display:flex; gap:12px; flex-wrap:wrap; margin-top:18px; }
+.stat { background:var(--card); border-radius:4px; padding:12px 24px; }
+.stat b { display:block; font-size:32px; color:var(--accent); }
+form,.panel { background:var(--card); border-radius:4px; padding:20px; display:flex; flex-direction:column; gap:10px; max-width:380px; }
+.error { color:#ff9b9b; margin:0; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
+article { background:linear-gradient(135deg,#27405a,#1f3044); border-radius:4px; overflow:hidden; overflow-wrap:anywhere; }
+.cover { width:100%; aspect-ratio:16/9; object-fit:cover; display:grid; place-items:center; font-size:24px; font-weight:800; background:linear-gradient(135deg,#1f6fa8,#1b3a63 50%,#5b3b8c); }
+article div.body { padding:14px; }
+article h3,article p { margin:0 0 6px; }
+.shots { display:flex; gap:6px; overflow-x:auto; }
+.shots img { height:60px; border-radius:3px; }
+.gold { color:#ffc857; }
+pre { background:#0f1720; padding:12px; border-radius:4px; overflow-x:auto; }
+</style>
+</head>
+<body>
+<header><b>ZBED GAMES</b><a href="#download">Download</a><a href="#store">Store</a><a href="#account">Account</a></header>
+<main>
+<section id="download">
+  <h1>Your games, one launcher.</h1>
+  <p class="muted">Play, track your hours, add friends and rate games. For Linux (64-bit).</p>
+  <a id="get" class="button primary big" hidden>Download the launcher</a>
+  <p id="soon" class="muted">Checking for the latest version…</p>
+  <div class="stats">
+    <div class="stat"><b id="downloads">–</b><span class="muted">launcher downloads</span></div>
+    <div class="stat"><b id="count">–</b><span class="muted">games in the store</span></div>
+  </div>
+  <p class="muted">After downloading, run:</p>
+  <pre id="how">chmod +x ZBED-GAMES.AppImage
+./ZBED-GAMES.AppImage</pre>
+</section>
+<section id="store">
+  <h2>Store</h2>
+  <p id="storeMsg" class="muted">Loading games…</p>
+  <div class="grid" id="games"></div>
+</section>
+<section id="account">
+  <h2>Account</h2>
+  <form id="form" novalidate>
+    <b id="mode"></b>
+    <input name="name" placeholder="Name" maxlength="40" autocomplete="nickname">
+    <input name="email" type="email" placeholder="Email" autocomplete="email">
+    <input name="password" type="password" placeholder="Password (8+ characters)">
+    <p class="error" role="alert" id="error"></p>
+    <button class="primary" id="submit"></button>
+    <button type="button" id="switch"></button>
+  </form>
+  <div class="panel" id="signed" hidden>
+    <b id="hello"></b>
+    <span class="muted">Use the same email and password in the launcher.</span>
+    <button id="out">Sign out</button>
+  </div>
+</section>
+</main>
+<script>
+const REPO = 'zizing718-ship-it/Games';
+const API = 'https://cvszglgaodqgngcgvorb.supabase.co';
+const KEY = 'sb_publishable_ouUB8EsLMsHAJwb611OcxQ_SLj9I8Gj'; // public by design
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
+const https = u => /^https:\/\//i.test(String(u || ''));
+const json = async (url, opts) => { const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status); return r.json(); };
+
+// Download link and count come from the .AppImage files in GitHub Releases.
+async function launcher() {
+  try {
+    const releases = await json(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
+    const files = releases.filter(r => !r.draft).flatMap(r => r.assets).filter(a => /\.appimage$/i.test(a.name));
+    $('#downloads').textContent = files.reduce((t, a) => t + a.download_count, 0);
+    const latest = files.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+    if (!latest) { $('#soon').textContent = 'The launcher is coming soon.'; return; }
+    $('#get').href = latest.browser_download_url;
+    $('#get').hidden = false;
+    $('#soon').textContent = `${latest.name} · ${(latest.size / 1048576).toFixed(0)} MB`;
+    $('#how').textContent = `chmod +x "${latest.name}"\n"./${latest.name}"`;
+  } catch {
+    $('#soon').replaceChildren(el('a', { className: 'button', href: `https://github.com/${REPO}/releases`, textContent: 'Get it from GitHub Releases' }));
+  }
+}
+
+async function ratings() {
+  try {
+    const rows = await json(`${API}/rest/v1/ratings?select=game_id,stars&limit=1000`, { headers: { apikey: KEY } });
+    return rows.reduce((o, r) => { (o[r.game_id] ||= []).push(r.stars); return o; }, {});
+  } catch { return {}; }
+}
+
+async function store() {
+  try {
+    const [data, stars] = await Promise.all([json(`https://raw.githubusercontent.com/${REPO}/main/games.json`, { cache: 'no-store' }), ratings()]);
+    const games = (data.games || []).filter(g => g && g.title);
+    $('#count').textContent = games.length;
+    $('#storeMsg').textContent = games.length ? '' : 'No games yet. Check back soon.';
+    $('#games').replaceChildren(...games.map(g => {
+      const s = stars[g.id] || [], avg = s.reduce((a, b) => a + b, 0) / s.length;
+      return el('article', {},
+        https(g.cover) ? el('img', { className: 'cover', src: g.cover, alt: '' }) : el('div', { className: 'cover', textContent: g.title }),
+        el('div', { className: 'body' },
+          el('h3', { textContent: g.title, dir: 'auto' }),
+          el('p', { className: 'muted', textContent: [g.genre, g.version && 'v' + g.version].filter(Boolean).join(' · ') }),
+          el('p', { textContent: g.description || '', dir: 'auto' }),
+          s.length ? el('p', { className: 'gold', textContent: `★ ${avg.toFixed(1)} (${s.length})` }) : null,
+          el('div', { className: 'shots' }, ...(Array.isArray(g.screenshots) ? g.screenshots : []).filter(https).map(src =>
+            el('a', { href: src, target: '_blank', rel: 'noopener' }, el('img', { src, alt: 'Screenshot' })))),
+          el('p', { className: 'muted', textContent: 'Install it from the launcher.' })));
+    }));
+  } catch {
+    $('#storeMsg').textContent = 'The store could not be loaded. Try again later.';
+  }
+}
+
+let signup = true;
+const session = { get() { try { return JSON.parse(localStorage.getItem('zbed')); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem('zbed', JSON.stringify(v)) : localStorage.removeItem('zbed'); } catch {} } };
+
+function account(user = session.get()) {
+  $('#form').hidden = !!user; $('#signed').hidden = !user;
+  if (user) $('#hello').textContent = 'Signed in as ' + user.name;
+  $('#mode').textContent = signup ? 'Create your account' : 'Sign in';
+  $('#submit').textContent = signup ? 'Create account' : 'Sign in';
+  $('#switch').textContent = signup ? 'I already have an account' : 'Create a new account';
+  $('[name=name]').hidden = !signup;
+}
+
+const ERRORS = { invalid_credentials: 'Wrong email or password', user_already_exists: 'This email is already registered',
+  weak_password: 'Choose a stronger password', over_request_rate_limit: 'Too many attempts. Try again later.' };
+
+$('#switch').onclick = () => { signup = !signup; $('#error').textContent = ''; account(); };
+$('#out').onclick = () => { session.set(null); account(null); };
+$('#form').onsubmit = async e => {
+  e.preventDefault();
+  const { name, email, password } = Object.fromEntries(new FormData(e.target));
+  const fail = m => $('#error').textContent = m;
+  fail('');
+  if (signup && !name.trim()) return fail('Enter your name');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return fail('Invalid email address');
+  if (password.length < 8) return fail('Password must be at least 8 characters');
+  $('#submit').disabled = true;
+  try {
+    const r = await fetch(API + (signup ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password'), {
+      method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), password, ...(signup && { data: { name: name.trim() } }) }) });
+    const body = await r.json();
+    if (!r.ok) return fail(ERRORS[body.error_code] || body.msg || 'Something went wrong');
+    if (!body.access_token) return fail('Check your email to confirm the account, then sign in');
+    // Only the display name is kept: the website does not need the login tokens.
+    const user = { name: (body.user.user_metadata || {}).name || email.trim() };
+    session.set(user); e.target.reset(); account(user);
+  } catch { fail('No connection. Check your internet.'); }
+  finally { $('#submit').disabled = false; }
+};
+
+account(); launcher(); store();
+</script>
+</body>
+</html>
