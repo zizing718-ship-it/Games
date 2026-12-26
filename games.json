@@ -1,3 +1,13 @@
 {
-  "games": []
+  "games": [
+    {
+      "id": "Sea",
+      "title": "Drink The Sea",
+      "genre": "Simulator",
+      "tagline": "Drink To Win",
+      "description": "Drink The Sea And Earn Money",
+      "version": "0.1",
+      "file": "https://github.com/zizing718-ship-it/Games/releases/tag/0.1"
+    }
+  ]
 }
