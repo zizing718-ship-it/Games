@@ -21,7 +21,8 @@ h2 { text-transform:uppercase; letter-spacing:.06em; font-size:17px; }
 button,input,.button { font:inherit; color:inherit; border-radius:3px; border:1px solid var(--line); padding:10px 14px; background:#16202d; }
 button,.button { cursor:pointer; background:#2a475e; border-color:transparent; text-decoration:none; display:inline-block; }
 .primary { background:linear-gradient(90deg,#8ed629,#3f9b1f); color:#fff; font-weight:700; }
-.big { font-size:20px; padding:14px 34px; }
+.big { font-size:18px; padding:14px 26px; }
+#get { display:flex; flex-wrap:wrap; gap:10px; }
 .stats { display:flex; gap:12px; flex-wrap:wrap; margin-top:18px; }
 .stat { background:var(--card); border-radius:4px; padding:12px 24px; }
 .stat b { display:block; font-size:32px; color:var(--accent); }
@@ -43,16 +44,16 @@ pre { background:#0f1720; padding:12px; border-radius:4px; overflow-x:auto; }
 <main>
 <section id="download">
   <h1>Your games, one launcher.</h1>
-  <p class="muted">Play, track your hours, add friends and rate games. For Linux (64-bit).</p>
-  <a id="get" class="button primary big" hidden>Download the launcher</a>
+  <p class="muted">Play, track your hours, add friends and rate games. For Windows, Mac and Linux.</p>
+  <div id="get"></div>
   <p id="soon" class="muted">Checking for the latest version…</p>
   <div class="stats">
     <div class="stat"><b id="downloads">–</b><span class="muted">launcher downloads</span></div>
     <div class="stat"><b id="count">–</b><span class="muted">games in the store</span></div>
   </div>
-  <p class="muted">After downloading, run:</p>
-  <pre id="how">chmod +x ZBED-GAMES.AppImage
-./ZBED-GAMES.AppImage</pre>
+  <p class="muted" style="overflow-wrap:anywhere"><b>Windows:</b> open the file. If a blue warning appears, choose "More info", then "Run anyway".<br>
+  <b>Mac:</b> unzip, then in Terminal run <code>xattr -cr "ZBED GAMES.app"</code> and <code>codesign --force --deep --sign - "ZBED GAMES.app"</code>.<br>
+  <b>Linux:</b> <code>chmod +x</code> the file, then run it.</p>
 </section>
 <section id="store">
   <h2>Store</h2>
@@ -86,18 +87,23 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const https = u => /^https:\/\//i.test(String(u || ''));
 const json = async (url, opts) => { const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status); return r.json(); };
 
-// Download link and count come from the .AppImage files in GitHub Releases.
+// Download buttons and count come from the launcher files in GitHub Releases.
+const SYSTEMS = [['Windows', /^ZBED.*\.exe$/i], ['Mac (Apple chip)', /^ZBED.*mac.*arm64\.zip$/i],
+  ['Mac (Intel)', /^ZBED.*mac.*x64\.zip$/i], ['Linux', /\.appimage$/i]];
+
 async function launcher() {
   try {
     const releases = await json(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
-    const files = releases.filter(r => !r.draft).flatMap(r => r.assets).filter(a => /\.appimage$/i.test(a.name));
-    $('#downloads').textContent = files.reduce((t, a) => t + a.download_count, 0);
-    const latest = files.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
-    if (!latest) { $('#soon').textContent = 'The launcher is coming soon.'; return; }
-    $('#get').href = latest.browser_download_url;
-    $('#get').hidden = false;
-    $('#soon').textContent = `${latest.name} · ${(latest.size / 1048576).toFixed(0)} MB`;
-    $('#how').textContent = `chmod +x "${latest.name}"\n"./${latest.name}"`;
+    const files = releases.filter(r => !r.draft).flatMap(r => r.assets)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const ours = files.filter(a => SYSTEMS.some(([, match]) => match.test(a.name)));
+    $('#downloads').textContent = ours.reduce((t, a) => t + a.download_count, 0);
+    const buttons = SYSTEMS.map(([label, match]) => {
+      const file = ours.find(a => match.test(a.name));
+      return file && el('a', { className: 'button primary big', href: file.browser_download_url, textContent: 'Download for ' + label });
+    }).filter(Boolean);
+    $('#get').replaceChildren(...buttons);
+    $('#soon').textContent = buttons.length ? '' : 'The launcher is coming soon.';
   } catch {
     $('#soon').replaceChildren(el('a', { className: 'button', href: `https://github.com/${REPO}/releases`, textContent: 'Get it from GitHub Releases' }));
   }
